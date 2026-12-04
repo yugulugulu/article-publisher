@@ -285,7 +285,18 @@ class PipelineService:
         # Build components
         scrapers = create_scrapers(cfg, session, base_dir, db=database)
 
-        def make_headers_provider(section_name: str, origin: str, referer: str, setting_prefix: str = ""):
+        chrome_ua = (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        )
+
+        def make_headers_provider(
+            section_name: str,
+            origin: str,
+            referer: str,
+            setting_prefix: str = "",
+            include_cookie_token: bool = False,
+        ):
             section = cfg.get(section_name, {})
             setting_prefix = setting_prefix or section_name
 
@@ -305,16 +316,19 @@ class PipelineService:
                 as_user_id = as_user_id or str(section.get("as_user_id", ""))
                 if not as_user_id:
                     as_user_id = user_id
-                return {
+                headers = {
                     "Accept": "application/json, text/plain, */*",
-                    "Content-Type": "application/json; charset=utf-8",
+                    "Content-Type": "application/json",
                     "Origin": origin,
                     "Referer": referer,
-                    "User-Agent": "Mozilla/5.0",
+                    "User-Agent": chrome_ua,
                     "x-token": token,
                     "x-user-id": user_id,
                     "X-App-Id": app_id,
                 }
+                if include_cookie_token and token:
+                    headers["Cookie"] = f"x-token={token}"
+                return headers
 
             return provider
 
@@ -384,8 +398,9 @@ class PipelineService:
             uk_headers_provider = make_headers_provider(
                 "chainthink_uk",
                 "https://admin.chainthink.co.uk",
-                "https://admin.chainthink.co.uk/",
+                "https://admin.chainthink.co.uk/admin/",
                 "chainthink_uk",
+                include_cookie_token=True,
             )
             uk_app_id_provider = make_setting_provider("chainthink_uk", "app_id", "chainthink_uk")
             uk_cos = COSUploader(
@@ -402,7 +417,7 @@ class PipelineService:
                 "chainthink_uk",
                 "as_user_id",
                 "chainthink_uk",
-                str(chainthink_uk.get("user_id", "1")),
+                str(chainthink_uk.get("as_user_id", "0") or "0"),
             )
             uk_publisher = Publisher(
                 api_url=chainthink_uk["api_url"],
@@ -412,6 +427,7 @@ class PipelineService:
                 api_headers_provider=uk_headers_provider,
                 user_id_provider=uk_user_id_provider,
                 request_proxies=uk_request_proxies,
+                site="uk",
             )
 
         article_store = ArticleStore(scrapers)
@@ -704,11 +720,16 @@ class PipelineService:
     def _prepare_uk_article(self, article: dict) -> dict:
         uk_article = dict(article)
         uk_article["cms_id"] = article.get("uk_cms_id") or ""
-        uk_user_id = ""
+        raw_as_user_id = ""
         if self.database:
-            uk_user_id = self.database.get_setting("chainthink_uk_as_user_id") or self.database.get_setting("chainthink_uk_user_id") or ""
-        uk_user_id = uk_user_id or str(self.cfg.get("chainthink_uk", {}).get("as_user_id", "") or self.cfg.get("chainthink_uk", {}).get("user_id", "1"))
-        uk_article["user_id"] = uk_user_id
+            val = self.database.get_setting("chainthink_uk_as_user_id")
+            if val is not None and str(val).strip() != "":
+                raw_as_user_id = str(val).strip()
+        if raw_as_user_id == "":
+            cfg_val = self.cfg.get("chainthink_uk", {}).get("as_user_id", "0")
+            raw_as_user_id = str(cfg_val).strip() if cfg_val is not None else "0"
+        uk_article["as_user_id"] = raw_as_user_id or "0"
+        uk_article["user_id"] = "" if raw_as_user_id in ("", "0") else raw_as_user_id
         return uk_article
 
     def _record_uk_sync_error(self, article_id: str, exc: Exception):

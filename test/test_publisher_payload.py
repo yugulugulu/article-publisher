@@ -106,3 +106,73 @@ def test_push_uses_configured_request_proxy(monkeypatch):
     assert result["ok"]
     assert captured["payload"]["push_id"] == "cms_1"
     assert captured["proxies"] == proxies
+
+
+def test_uk_publish_payload_matches_uk_cms_schema(monkeypatch):
+    captured = {}
+
+    def fake_post(url, headers, data, timeout, proxies=None):
+        captured["url"] = url
+        captured["headers"] = headers
+        captured["payload"] = json.loads(data.decode("utf-8"))
+        captured["proxies"] = proxies
+        return FakeResponse()
+
+    monkeypatch.setattr("services.publisher.requests.post", fake_post)
+
+    publisher = Publisher(
+        api_url="https://admin.chainthink.co.uk/ccs/v1/admin/content/publish",
+        api_headers={"x-token": "uk-token", "Cookie": "x-token=uk-token"},
+        cos_uploader=FakeCos(),
+        user_id_provider=lambda: "0",
+        site="uk",
+    )
+    result = publisher.save_draft({
+        "title": "UK Draft",
+        "blocks": [{"type": "p", "text": "body"}],
+    })
+
+    assert result["cms_id"] == "cms_1"
+    payload = captured["payload"]
+    assert payload["id"] == "0"
+    assert payload["info"] == {"is_sponsored": False}
+    assert payload["chain_calendar_time"] == 0
+    assert payload["chain_calendar_coin_symbol"] == ""
+    assert payload["chain_calendar_coin_name"] == ""
+    assert payload["chain_calendar_coin_icon"] == ""
+    assert payload["user_id"] == ""
+    assert payload["as_user_id"] == 0
+    assert isinstance(payload["as_user_id"], int)
+    assert "is_good" not in payload
+
+
+def test_uk_publish_payload_with_explicit_as_user_id_and_cover(monkeypatch):
+    captured = {}
+
+    def fake_post(url, headers, data, timeout, proxies=None):
+        captured["payload"] = json.loads(data.decode("utf-8"))
+        return FakeResponse()
+
+    monkeypatch.setattr("services.publisher.requests.post", fake_post)
+
+    publisher = Publisher(
+        api_url="https://admin.chainthink.co.uk/ccs/v1/admin/content/publish",
+        api_headers={"x-token": "uk-token"},
+        cos_uploader=FakeCos(),
+        user_id_provider=lambda: "3",
+        site="uk",
+    )
+    publisher.publish({
+        "title": "UK Published",
+        "cover_src": "https://example.com/cover.jpg",
+        "blocks": [{"type": "p", "text": "body"}],
+    })
+
+    payload = captured["payload"]
+    assert payload["info"] == {
+        "is_sponsored": False,
+        "cover_image": "https://cos.example/cover.jpg",
+    }
+    assert payload["user_id"] == "3"
+    assert payload["as_user_id"] == 3
+    assert payload["is_public"] is True

@@ -53,21 +53,35 @@ class AiPipelineService:
         ct_cfg = cfg.get("chainthink", {})
         if ct_cfg.get("upload_url"):
             from utils.cos import COSUploader
-            api_headers = {
-                "Accept": "application/json",
-                "Content-Type": "application/json; charset=utf-8",
-                "Origin": "https://admin.chainthink.cn",
-                "Referer": "https://admin.chainthink.cn/",
-                "User-Agent": "Mozilla/5.0",
-                "x-token": ct_cfg.get("token", ""),
-                "x-user-id": str(ct_cfg.get("user_id", "")),
-                "X-App-Id": str(ct_cfg.get("app_id", "")),
-            }
+            chrome_ua = (
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            )
+
+            def ai_headers_provider():
+                token = (database.get_setting("chainthink_token") if database else "") or ct_cfg.get("token", "")
+                user_id = (database.get_setting("chainthink_user_id") if database else "") or str(ct_cfg.get("user_id", ""))
+                app_id = (database.get_setting("chainthink_app_id") if database else "") or str(ct_cfg.get("app_id", ""))
+                return {
+                    "Accept": "application/json, text/plain, */*",
+                    "Content-Type": "application/json",
+                    "Origin": "https://admin.chainthink.cn",
+                    "Referer": "https://admin.chainthink.cn/",
+                    "User-Agent": chrome_ua,
+                    "x-token": token,
+                    "x-user-id": str(user_id),
+                    "X-App-Id": str(app_id),
+                }
+
+            app_id_val = (database.get_setting("chainthink_app_id") if database else "") or str(ct_cfg.get("app_id", ""))
             cos_uploader = COSUploader(
                 upload_url=ct_cfg["upload_url"],
-                api_headers=api_headers,
+                api_headers=ai_headers_provider(),
                 session=session,
-                x_app_id=str(ct_cfg.get("app_id", "")),
+                x_app_id=str(app_id_val),
+                api_headers_provider=ai_headers_provider,
+                origin="https://admin.chainthink.cn",
+                default_domain=str(ct_cfg.get("cos_domain", "https://cos.chainthink.cn")),
             )
 
         return cls(cfg, base_dir, session, scrapers, database, cos_uploader)

@@ -242,6 +242,17 @@ def test_uk_proxy_uses_configured_url():
     }
 
 
+def test_prepare_uk_article_defaults_as_user_id_to_zero():
+    service = make_service({"chainthink_uk_user_id": "1"})
+    prepared = service._prepare_uk_article({
+        "article_id": "source:1",
+        "title": "Title",
+        "user_id": "3",
+    })
+    assert prepared["as_user_id"] == "0"
+    assert prepared["user_id"] == ""
+
+
 if __name__ == "__main__":
     test_uk_publish_sync_disabled()
     test_uk_publish_mode_calls_publish()
@@ -254,4 +265,5 @@ if __name__ == "__main__":
     test_uk_proxy_enabled_for_opt_production_path()
     test_uk_proxy_disabled_in_dev_mode()
     test_uk_proxy_uses_configured_url()
+    test_prepare_uk_article_defaults_as_user_id_to_zero()
     print("[OK] UK sync mode tests passed")

@@ -56,6 +56,7 @@ class Publisher:
         api_headers_provider: Callable[[], dict] | None = None,
         user_id_provider: Callable[[], str] | None = None,
         request_proxies: dict | None = None,
+        site: str = "cn",
     ):
         self.api_url = api_url
         self.api_headers = api_headers
@@ -64,6 +65,7 @@ class Publisher:
         self.push_url = push_url
         self._user_id_provider = user_id_provider
         self.request_proxies = request_proxies
+        self.site = (site or "cn").strip().lower()
 
     def _headers(self) -> dict:
         if self.api_headers_provider:
@@ -258,36 +260,86 @@ class Publisher:
                 log.warning("Cover upload failed for %s: %s", article.get("article_id_full", ""), exc)
 
         article_id = str(article.get("cms_id") or "0")
-        default_user_id = self._user_id_provider() if self._user_id_provider else "3"
-        payload_user_id = str(article.get("user_id") or default_user_id or "3")
-        payload = {
-            "id": article_id,
-            "info": {"cover_image": cover_image} if cover_image else {},
-            "is_translate": True,
-            "translation": {
-                "zh-CN": {
-                    "title": article["title"],
-                    "text": self.build_html(article),
-                    "abstract": self.build_abstract(article),
-                }
-            },
-            "type": 5,
-            "admin_detail": {},
-            "strong_content_tags": article.get("strong_content_tags") or {},
-            "chain_is_calendar": False,
-            "chain_calendar_time": int(datetime.now().timestamp()),
-            "chain_calendar_tendency": 0,
-            "is_push_bian": 2,
-            "content_pin_top": 0,
-            "is_public": bool(is_public),
-            "is_good": bool(article.get("is_good", False)),
-            "user_id": payload_user_id,
-            "chain_fixed_publish_time": 0,
-            "as_user_id": payload_user_id,
-            "is_chain": True,
-            "chain_airdrop_time": 0,
-            "chain_airdrop_time_end": 0,
-        }
+        html_text = self.build_html(article)
+        abstract_text = self.build_abstract(article)
+        strong_tags = article.get("strong_content_tags") or {}
+
+        if self.site == "uk":
+            raw_as = article.get("as_user_id")
+            if raw_as is None or str(raw_as).strip() == "":
+                raw_as = article.get("user_id")
+            if raw_as is None or str(raw_as).strip() == "":
+                raw_as = self._user_id_provider() if self._user_id_provider else "0"
+            raw_as_str = str(raw_as).strip()
+            try:
+                as_user_id_int = int(raw_as_str) if raw_as_str else 0
+            except ValueError:
+                as_user_id_int = 0
+            user_id_str = "" if as_user_id_int == 0 else str(as_user_id_int)
+            info_dict = {"is_sponsored": bool(article.get("is_sponsored", False))}
+            if cover_image:
+                info_dict["cover_image"] = cover_image
+            payload = {
+                "id": article_id,
+                "info": info_dict,
+                "is_translate": True,
+                "translation": {
+                    "zh-CN": {
+                        "title": article["title"],
+                        "text": html_text,
+                        "abstract": abstract_text,
+                    }
+                },
+                "type": 5,
+                "admin_detail": {},
+                "strong_content_tags": strong_tags,
+                "chain_is_calendar": False,
+                "chain_calendar_time": 0,
+                "chain_calendar_tendency": 0,
+                "chain_calendar_coin_symbol": "",
+                "chain_calendar_coin_name": "",
+                "chain_calendar_coin_icon": "",
+                "is_push_bian": 2,
+                "content_pin_top": 0,
+                "is_public": bool(is_public),
+                "user_id": user_id_str,
+                "chain_fixed_publish_time": 0,
+                "as_user_id": as_user_id_int,
+                "is_chain": True,
+                "chain_airdrop_time": 0,
+                "chain_airdrop_time_end": 0,
+            }
+        else:
+            default_user_id = self._user_id_provider() if self._user_id_provider else "3"
+            payload_user_id = str(article.get("user_id") or default_user_id or "3")
+            payload = {
+                "id": article_id,
+                "info": {"cover_image": cover_image} if cover_image else {},
+                "is_translate": True,
+                "translation": {
+                    "zh-CN": {
+                        "title": article["title"],
+                        "text": html_text,
+                        "abstract": abstract_text,
+                    }
+                },
+                "type": 5,
+                "admin_detail": {},
+                "strong_content_tags": strong_tags,
+                "chain_is_calendar": False,
+                "chain_calendar_time": int(datetime.now().timestamp()),
+                "chain_calendar_tendency": 0,
+                "is_push_bian": 2,
+                "content_pin_top": 0,
+                "is_public": bool(is_public),
+                "is_good": bool(article.get("is_good", False)),
+                "user_id": payload_user_id,
+                "chain_fixed_publish_time": 0,
+                "as_user_id": payload_user_id,
+                "is_chain": True,
+                "chain_airdrop_time": 0,
+                "chain_airdrop_time_end": 0,
+            }
         r = requests.post(
             self.api_url,
             headers=self._headers(),
