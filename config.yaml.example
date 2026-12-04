@@ -21,7 +21,7 @@ chainthink_uk:
   app_id: "101"
   as_user_id: "0"
   sync_enabled: "0"
-  proxy_enabled: "1"                  # production only; set 0 to bypass proxy
+  proxy_enabled: "0"                  # set 1 if server needs local proxy to reach UK CMS
   proxy_url: "http://127.0.0.1:7890"  # production UK CMS/upload/push requests
 
 database:
